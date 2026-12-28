@@ -119,7 +119,7 @@ Real headless Chrome captures stored in `evidence/screenshots/` (captured locall
 
 ## 10. Security Disclaimer
 
-All offensive workflows are strictly for **authorized educational testing** inside the isolated `nexora-isolated` virtual network. See [SECURITY.md](SECURITY.md).
+All offensive workflows are strictly for **authorized educational testing** inside the isolated `nexora-isolated` virtual network. This project is an independent educational simulation completed during a virtual traineeship and does not represent employment, affiliation, or endorsement by any external organization. See [SECURITY.md](SECURITY.md).
 
 ## 11. Roadmap
 

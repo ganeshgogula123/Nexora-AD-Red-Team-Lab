@@ -438,7 +438,7 @@
       <h2>About ${esc(p.name)} — ${esc(p.subtitle)}</h2>
       <p><strong>Project Code:</strong> <code>${esc(p.code)}</code> · <strong>Target Domain:</strong> <code>${esc(p.domain)}</code> · <strong>Version:</strong> ${esc(p.version)}</p>
       <h3>Security Disclaimer</h3>
-      <p>Nexora is built solely for authorized cybersecurity education, research, and defensive validation inside an isolated, non-routed virtual network. Never execute offensive techniques or provisioning scripts on systems you do not own or lack written authorization to test.</p>
+      <p>Nexora is built solely for authorized cybersecurity education, research, and defensive validation inside an isolated, non-routed virtual network. This is an independent educational simulation created during a virtual traineeship and does not represent employment, affiliation, or endorsement by any external company. Never execute offensive techniques or provisioning scripts on systems you do not own or lack written authorization to test.</p>
       <h3>Zero-Cost &amp; Open-Source Stack</h3>
       <p>Built exclusively with free tools: HTML5, CSS3, JavaScript, SVG, Nginx (unprivileged), Python 3.12 standard library, ReportLab, VirtualBox, Microsoft Evaluation ISOs, and GitHub Actions free tier. No paid APIs, cloud bills, or credit-card-gated services required.</p>
       <h3>Open-Source License Status</h3>
