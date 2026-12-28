@@ -129,4 +129,4 @@ All offensive workflows are strictly for **authorized educational testing** insi
 
 ## 12. License
 
-Pending maintainer approval. Recommended options: **MIT** (most permissive), **Apache-2.0** (permissive + patent grant), **BSD-3-Clause**, or **GPL-3.0** (copyleft).
+Released under the [MIT License](LICENSE).

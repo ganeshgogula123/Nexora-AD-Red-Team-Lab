@@ -7,7 +7,7 @@
     "version": "2.0.0",
     "audit_date": "2026-12-29",
     "isolation_network": "nexora-isolated (internal-only, zero internet route)",
-    "license_status": "Pending maintainer approval (MIT / Apache-2.0 / GPL-3.0 / BSD-3)"
+    "license_status": "MIT License (Copyright 2026 ganesh gogula)"
   },
   "kpis": {
     "attack_paths": 3,
