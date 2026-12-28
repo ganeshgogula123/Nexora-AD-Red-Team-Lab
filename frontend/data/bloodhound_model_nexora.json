@@ -1,0 +1,45 @@
+{
+  "domain": "nexora.local",
+  "schema": "bloodhound-model-v1",
+  "note": "Design-time BloodHound-compatible attack graph representing the provisioned AD topology in scripts/01-Build-AD-NexoraDomain.ps1. Live SharpHound ZIP capture requires executing inside the booted isolated lab VMs.",
+  "nodes": [
+    { "id": "u_hr_ananya", "type": "User", "label": "hr.ananya@nexora.local", "ou": "OU=HR,OU=CorpUsers", "path": ["A", "B"] },
+    { "id": "g_domain_users", "type": "Group", "label": "DOMAIN USERS@NEXORA.LOCAL", "path": ["A"] },
+    { "id": "share_deploy", "type": "FileShare", "label": "\\\\DC01\\Deploy$\\deploy.config", "mitre": "T1552", "path": ["A"] },
+    { "id": "u_svc_deploy", "type": "User", "label": "svc_deploy@nexora.local", "spn": "HTTP/deploy.nexora.local", "path": ["A"] },
+    { "id": "u_svc_sql", "type": "User", "label": "svc_sql@nexora.local", "spn": "MSSQLSvc/srv-app01.nexora.local:1433", "mitre": "T1558.003", "path": ["B"] },
+    { "id": "u_it_priya", "type": "User", "label": "it.priya@nexora.local", "ou": "OU=IT,OU=CorpUsers", "path": ["C"] },
+    { "id": "g_helpdesk", "type": "Group", "label": "HELPDESK@NEXORA.LOCAL", "path": ["C"] },
+    { "id": "u_adm_srvops", "type": "User", "label": "adm_srvops@nexora.local", "ou": "OU=Administrative Accounts", "path": ["C"] },
+    { "id": "g_server_ops", "type": "Group", "label": "SERVER OPERATORS@NEXORA.LOCAL", "path": ["A", "B", "C"] },
+    { "id": "c_srv_app01", "type": "Computer", "label": "SRV-APP01.NEXORA.LOCAL", "unconstrained_delegation": true, "path": ["A", "B", "C"] },
+    { "id": "u_adm_breakglass", "type": "User", "label": "adm_breakglass@nexora.local", "path": ["B", "C"] },
+    { "id": "g_domain_admins", "type": "Group", "label": "DOMAIN ADMINS@NEXORA.LOCAL", "objective": true, "path": ["A", "B", "C"] }
+  ],
+  "edges": [
+    { "source": "u_hr_ananya", "target": "g_domain_users", "label": "MemberOf", "path": "A", "mitre": "T1069" },
+    { "source": "g_domain_users", "target": "share_deploy", "label": "CanReadShare", "path": "A", "mitre": "T1552" },
+    { "source": "share_deploy", "target": "u_svc_deploy", "label": "CleartextCred", "path": "A", "mitre": "T1552" },
+    { "source": "u_svc_deploy", "target": "g_server_ops", "label": "MemberOf", "path": "A", "mitre": "T1078" },
+    { "source": "g_server_ops", "target": "c_srv_app01", "label": "AdminTo", "path": "A", "mitre": "T1021" },
+    { "source": "c_srv_app01", "target": "g_domain_admins", "label": "UnconstrainedDelegationPath", "path": "A", "mitre": "T1078" },
+
+    { "source": "u_hr_ananya", "target": "u_svc_sql", "label": "KerberoastTGS", "path": "B", "mitre": "T1558.003" },
+    { "source": "u_svc_sql", "target": "g_server_ops", "label": "MemberOf", "path": "B", "mitre": "T1078" },
+    { "source": "g_server_ops", "target": "c_srv_app01", "label": "AdminTo", "path": "B", "mitre": "T1021" },
+    { "source": "c_srv_app01", "target": "u_adm_breakglass", "label": "DelegatedTGTExposure", "path": "B", "mitre": "T1078" },
+    { "source": "u_adm_breakglass", "target": "g_domain_admins", "label": "MemberOf", "path": "B", "mitre": "T1078" },
+
+    { "source": "u_it_priya", "target": "g_helpdesk", "label": "MemberOf", "path": "C", "mitre": "T1069" },
+    { "source": "g_helpdesk", "target": "u_adm_srvops", "label": "GenericAll", "path": "C", "mitre": "T1098" },
+    { "source": "u_adm_srvops", "target": "g_server_ops", "label": "MemberOf", "path": "C", "mitre": "T1078" },
+    { "source": "g_server_ops", "target": "c_srv_app01", "label": "AdminTo", "path": "C", "mitre": "T1021" },
+    { "source": "c_srv_app01", "target": "u_adm_breakglass", "label": "SessionCapture", "path": "C", "mitre": "T1078" },
+    { "source": "u_adm_breakglass", "target": "g_domain_admins", "label": "MemberOf", "path": "C", "mitre": "T1078" }
+  ],
+  "paths": {
+    "A": { "name": "Credential Exposure & Privilege Chaining", "difficulty": "Intermediate", "start": "u_hr_ananya", "goal": "g_domain_admins" },
+    "B": { "name": "Kerberoasting & Lateral Movement", "difficulty": "Advanced", "start": "u_hr_ananya", "goal": "g_domain_admins" },
+    "C": { "name": "AD ACL Abuse (GenericAll) & Escalation", "difficulty": "Expert", "start": "u_it_priya", "goal": "g_domain_admins" }
+  }
+}

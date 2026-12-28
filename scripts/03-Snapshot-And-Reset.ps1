@@ -1,36 +1,56 @@
 <#
 .SYNOPSIS
-    Snapshot & clean-baseline reset workflow for the nexora.local VirtualBox lab.
+    Hardened snapshot & clean-baseline reset workflow for the nexora.local VirtualBox lab.
+.DESCRIPTION
+    Uses direct safe argument splatting; enforces explicit confirmation (SupportsShouldProcess / -WhatIf)
+    for destructive poweroff and snapshot restore operations.
 #>
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = "High")]
 param(
     [Parameter(Mandatory)]
     [ValidateSet("snapshot", "restore", "list")]
     [string]$Action,
     [string]$SnapshotName = "clean-baseline",
-    [string[]]$VmNames = @("Nexora-DC01-Core", "Nexora-WS01"),
+    [string[]]$VmNames = @("Nexora-DC01", "Nexora-SRV-APP01", "Nexora-WS01"),
     [switch]$DryRun
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+$vbox = Get-Command VBoxManage -ErrorAction SilentlyContinue
+if (-not $vbox -and -not $DryRun) {
+    Write-Warning "VBoxManage not found. Install VirtualBox first, or re-run with -DryRun to preview."
+    exit 1
+}
+
+function Invoke-VBoxSafe {
+    param([string[]]$Arguments)
+    $preview = "VBoxManage " + ($Arguments -join " ")
+    if ($DryRun) {
+        Write-Host "[DRY-RUN] $preview" -ForegroundColor Cyan
+    } else {
+        Write-Host "[RUN]     $preview" -ForegroundColor Green
+        & $vbox.Source @Arguments
+        if ($LASTEXITCODE -ne 0) {
+            throw "VBoxManage failed (exit $LASTEXITCODE): $preview"
+        }
+    }
+}
+
 foreach ($vm in $VmNames) {
     switch ($Action) {
         "snapshot" {
-            $cmd = "VBoxManage snapshot `"$vm`" take `"$SnapshotName`" --description `"Known clean baseline before attack path execution`""
+            Invoke-VBoxSafe @("snapshot", $vm, "take", $SnapshotName, "--description", "Known clean baseline before attack path execution")
         }
         "restore" {
-            $cmd = "VBoxManage controlvm `"$vm`" poweroff; VBoxManage snapshot `"$vm`" restore `"$SnapshotName`""
+            if ($DryRun -or $PSCmdlet.ShouldProcess($vm, "Power off and restore snapshot '$SnapshotName'")) {
+                Invoke-VBoxSafe @("controlvm", $vm, "poweroff")
+                Invoke-VBoxSafe @("snapshot", $vm, "restore", $SnapshotName)
+            }
         }
         "list" {
-            $cmd = "VBoxManage snapshot `"$vm`" list"
+            Invoke-VBoxSafe @("snapshot", $vm, "list")
         }
-    }
-    if ($DryRun) {
-        Write-Host "[DRY-RUN] $cmd" -ForegroundColor Cyan
-    } else {
-        Write-Host "[RUN]     $cmd" -ForegroundColor Green
-        Invoke-Expression $cmd
     }
 }

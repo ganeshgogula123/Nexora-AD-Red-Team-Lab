@@ -2,49 +2,65 @@
 .SYNOPSIS
     Automated Active Directory provisioning script for the isolated nexora.local Red Team Lab.
 .DESCRIPTION
-    Creates all required Organizational Units, security groups, 24 department users,
-    3 SPN service accounts, 2 administrative accounts, synthetic deployment file share,
-    unconstrained delegation config, and intentionally vulnerable ACLs for Paths A, B, and C.
+    Hardened v2.0: requires -ConfirmIsolatedLab before making changes (use -DryRun to preview safely),
+    reads optional passwords from environment variables or prompt, and ensures idempotent Path C ACEs.
     MANDATORY: Run ONLY inside the isolated, non-routed lab Domain Controller (DC01).
 #>
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess = $true)]
 param(
     [string]$DomainDN = "DC=nexora,DC=local",
     [string]$DomainNetBIOS = "NEXORA",
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$ConfirmIsolatedLab,
+    [switch]$PromptForPasswords
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-# Lab-only synthetic passwords (never reused outside the isolated lab)
-$LabDefaultPwd = ConvertTo-SecureString "NexoraLab#2026!" -AsPlainText -Force
-$WeakSpnPwd    = ConvertTo-SecureString "Summer2024!" -AsPlainText -Force
-$DeploySvcPwd  = ConvertTo-SecureString "DeployN3xora!99" -AsPlainText -Force
-$BreakGlassPwd = ConvertTo-SecureString "Br3akGl@ss#NEXORA-9911!" -AsPlainText -Force
+if (-not $DryRun -and -not $ConfirmIsolatedLab) {
+    Write-Warning "Safety guard: pass -DryRun to preview or -ConfirmIsolatedLab to confirm this is an isolated lab DC with NO internet/production route."
+    exit 1
+}
+
+function Get-LabSecurePassword {
+    param([string]$EnvName, [string]$FallbackPlain, [string]$Label)
+    if ($PromptForPasswords) {
+        return (Read-Host -AsSecureString -Prompt "Enter lab-only password for $Label")
+    }
+    $envVal = [Environment]::GetEnvironmentVariable($EnvName)
+    $raw = if ([string]::IsNullOrWhiteSpace($envVal)) { $FallbackPlain } else { $envVal }
+    return (ConvertTo-SecureString $raw -AsPlainText -Force)
+}
+
+# Synthetic lab-only defaults (never reused outside disposable local lab VMs)
+$LabDefaultPwd = Get-LabSecurePassword "NEXORA_LAB_DEFAULT_PWD" "NexoraLab#2026!" "standard lab users"
+$WeakSpnPwd    = Get-LabSecurePassword "NEXORA_WEAK_SPN_PWD"    "Summer2024!"     "svc_sql/svc_backup (Path B weak SPN)"
+$DeploySvcPwd  = Get-LabSecurePassword "NEXORA_DEPLOY_SVC_PWD"  "DeployN3xora!99" "svc_deploy (Path A)"
+$BreakGlassPwd = Get-LabSecurePassword "NEXORA_BREAKGLASS_PWD"  "Br3akGl@ss#NEXORA-9911!" "adm_breakglass"
 
 function Invoke-LabAction {
     param([string]$Description, [scriptblock]$Action)
     if ($DryRun) {
         Write-Host "[DRY-RUN] $Description" -ForegroundColor Cyan
-    } else {
+    } elseif ($PSCmdlet.ShouldProcess($DomainDN, $Description)) {
         Write-Host "[APPLY]   $Description" -ForegroundColor Green
         & $Action
     }
 }
 
-# 1. Organizational Units
+# 1. Organizational Units (note: AD creates CN=Users as a container, so CorpUsers is a true OU)
 $OUs = @(
-    @{ Name = "CorpUsers";              Path = $DomainDN },
-    @{ Name = "IT";                     Path = "OU=CorpUsers,$DomainDN" },
-    @{ Name = "HR";                     Path = "OU=CorpUsers,$DomainDN" },
-    @{ Name = "Finance";                Path = "OU=CorpUsers,$DomainDN" },
-    @{ Name = "Engineering";            Path = "OU=CorpUsers,$DomainDN" },
-    @{ Name = "Management";             Path = "OU=CorpUsers,$DomainDN" },
-    @{ Name = "LabComputers";           Path = $DomainDN },
-    @{ Name = "Servers";                Path = $DomainDN },
-    @{ Name = "Service Accounts";       Path = $DomainDN },
-    @{ Name = "Administrative Accounts";Path = $DomainDN }
+    @{ Name = "CorpUsers";               Path = $DomainDN },
+    @{ Name = "IT";                      Path = "OU=CorpUsers,$DomainDN" },
+    @{ Name = "HR";                      Path = "OU=CorpUsers,$DomainDN" },
+    @{ Name = "Finance";                 Path = "OU=CorpUsers,$DomainDN" },
+    @{ Name = "Engineering";             Path = "OU=CorpUsers,$DomainDN" },
+    @{ Name = "Management";              Path = "OU=CorpUsers,$DomainDN" },
+    @{ Name = "LabComputers";            Path = $DomainDN },
+    @{ Name = "Servers";                 Path = $DomainDN },
+    @{ Name = "Service Accounts";        Path = $DomainDN },
+    @{ Name = "Administrative Accounts"; Path = $DomainDN }
 )
 
 foreach ($ou in $OUs) {
@@ -55,13 +71,13 @@ foreach ($ou in $OUs) {
     }
 }
 
-# 2. Required Security Groups (note: Domain Users & Domain Admins already exist by default)
+# 2. Required Security Groups (Domain Users & Domain Admins exist by default)
 $Groups = @(
-    @{ Name = "IT Support";       OU = "OU=IT,OU=CorpUsers,$DomainDN";       Desc = "Workstation-level helpdesk rights" },
-    @{ Name = "Finance Team";     OU = "OU=Finance,OU=CorpUsers,$DomainDN";  Desc = "Access to finance shares" },
-    @{ Name = "Developers";       OU = "OU=Engineering,OU=CorpUsers,$DomainDN"; Desc = "Access to app server and source shares" },
-    @{ Name = "Server Operators"; OU = "OU=Administrative Accounts,$DomainDN"; Desc = "Delegated local admin rights on selected servers" },
-    @{ Name = "Helpdesk";         OU = "OU=IT,OU=CorpUsers,$DomainDN";       Desc = "Delegated password-reset rights over standard users" }
+    @{ Name = "IT Support";       OU = "OU=IT,OU=CorpUsers,$DomainDN";             Desc = "Workstation-level helpdesk rights" },
+    @{ Name = "Finance Team";     OU = "OU=Finance,OU=CorpUsers,$DomainDN";        Desc = "Access to finance shares" },
+    @{ Name = "Developers";       OU = "OU=Engineering,OU=CorpUsers,$DomainDN";    Desc = "Access to app server and source shares" },
+    @{ Name = "Server Operators"; OU = "OU=Administrative Accounts,$DomainDN";     Desc = "Delegated local admin rights on selected servers" },
+    @{ Name = "Helpdesk";         OU = "OU=IT,OU=CorpUsers,$DomainDN";             Desc = "Delegated password-reset rights over standard users" }
 )
 
 foreach ($g in $Groups) {
@@ -72,7 +88,7 @@ foreach ($g in $Groups) {
     }
 }
 
-# 3. Department User Population (24 accounts across 5 departments)
+# 3. Department User Population (24 synthetic accounts across 5 departments)
 $UsersByDept = @{
     IT = @(
         @{ Sam="it.arjun";   Name="Arjun Mehta";   Group="IT Support" },
@@ -96,21 +112,21 @@ $UsersByDept = @{
         @{ Sam="fin.sameer"; Name="Sameer Deshmukh";Group="Finance Team" }
     )
     Engineering = @(
-        @{ Sam="eng.aditya"; Name="Aditya Sinha";  Group="Developers" },
-        @{ Sam="eng.neha";   Name="Neha Chawla";   Group="Developers" },
-        @{ Sam="eng.siddharth"; Name="Siddharth Bose"; Group="Developers" },
-        @{ Sam="eng.tara";   Name="Tara Srinivasan"; Group="Developers" },
-        @{ Sam="eng.varun";  Name="Varun Khanna";  Group="Developers" }
+        @{ Sam="eng.aditya";    Name="Aditya Sinha";    Group="Developers" },
+        @{ Sam="eng.neha";      Name="Neha Chawla";     Group="Developers" },
+        @{ Sam="eng.siddharth"; Name="Siddharth Bose";  Group="Developers" },
+        @{ Sam="eng.tara";      Name="Tara Srinivasan"; Group="Developers" },
+        @{ Sam="eng.varun";     Name="Varun Khanna";    Group="Developers" }
     )
     Management = @(
-        @{ Sam="mgmt.sanjay"; Name="Sanjay Bhatia"; Group="Domain Users" },
-        @{ Sam="mgmt.meera";  Name="Meera Krishnan";Group="Domain Users" },
-        @{ Sam="mgmt.ashok";  Name="Ashok Pandey";  Group="Domain Users" },
-        @{ Sam="mgmt.rekha";  Name="Rekha Shetty";  Group="Domain Users" }
+        @{ Sam="mgmt.sanjay"; Name="Sanjay Bhatia";  Group="Domain Users" },
+        @{ Sam="mgmt.meera";  Name="Meera Krishnan"; Group="Domain Users" },
+        @{ Sam="mgmt.ashok";  Name="Ashok Pandey";   Group="Domain Users" },
+        @{ Sam="mgmt.rekha";  Name="Rekha Shetty";   Group="Domain Users" }
     )
 }
 
-foreach ($dept in $UsersByDept.Keys) {
+foreach ($dept in ($UsersByDept.Keys | Sort-Object)) {
     $ouPath = "OU=$dept,OU=CorpUsers,$DomainDN"
     foreach ($u in $UsersByDept[$dept]) {
         Invoke-LabAction "Ensure User '$($u.Sam)' in $dept (Group: $($u.Group))" {
@@ -125,7 +141,7 @@ foreach ($dept in $UsersByDept.Keys) {
     }
 }
 
-# 4. Service Accounts with SPNs (including Path B Kerberoasting target)
+# 4. Service Accounts with SPNs
 $ServiceAccounts = @(
     @{ Sam="svc_sql";    Desc="MSSQL Service Account (Path B SPN)"; Pwd=$WeakSpnPwd;   SPN="MSSQLSvc/srv-app01.nexora.local:1433" },
     @{ Sam="svc_backup"; Desc="Backup Automation Service";            Pwd=$WeakSpnPwd;   SPN="BackupSvc/dc01.nexora.local:5000" },
@@ -160,43 +176,48 @@ Invoke-LabAction "Ensure Delegated Server Operator 'adm_srvops'" {
 }
 
 # 6. Intentional Lab Vulnerabilities (Paths A, B, C)
-# Path A: Cleartext credential exposure on \\DC01\Deploy$
 Invoke-LabAction "Path A: Create readable share C:\LabShares\Deploy with synthetic deploy.config" {
     $shareDir = "C:\LabShares\Deploy"
+    $deployEnv = [Environment]::GetEnvironmentVariable("NEXORA_DEPLOY_SVC_PWD")
+    $cfgPwd = if ([string]::IsNullOrWhiteSpace($deployEnv)) { "DeployN3xora!99" } else { $deployEnv }
     New-Item -ItemType Directory -Path $shareDir -Force | Out-Null
-    @"
-# Synthetic Lab Deployment Config (DO NOT USE IN PRODUCTION)
-SERVICE_USER=NEXORA\svc_deploy
-SERVICE_PASSWORD=DeployN3xora!99
-TARGET_SERVER=srv-app01.nexora.local
-"@ | Set-Content -Path "$shareDir\deploy.config" -Encoding UTF8
+    @(
+        "# Synthetic Lab Deployment Config (DO NOT USE IN PRODUCTION)",
+        "SERVICE_USER=$DomainNetBIOS\svc_deploy",
+        "SERVICE_PASSWORD=$cfgPwd",
+        "TARGET_SERVER=srv-app01.nexora.local"
+    ) | Set-Content -Path "$shareDir\deploy.config" -Encoding UTF8
     if (-not (Get-SmbShare -Name "Deploy$" -ErrorAction SilentlyContinue)) {
-        New-SmbShare -Name "Deploy$" -Path $shareDir -ReadAccess "NEXORA\Domain Users" | Out-Null
+        New-SmbShare -Name "Deploy$" -Path $shareDir -ReadAccess "$DomainNetBIOS\Domain Users" | Out-Null
     }
     Add-ADGroupMember -Identity "Server Operators" -Members "svc_deploy" -ErrorAction SilentlyContinue
 }
 
-# Path B: Kerberoastable svc_sql -> delegated rights / unconstrained delegation on SRV-APP01
-Invoke-LabAction "Path B: Grant svc_sql Server Operators membership (for lateral pivot to SRV-APP01)" {
+Invoke-LabAction "Path B: Grant svc_sql Server Operators membership & enable Unconstrained Delegation on SRV-APP01$" {
     Add-ADGroupMember -Identity "Server Operators" -Members "svc_sql" -ErrorAction SilentlyContinue
     if (Get-ADComputer -Filter "Name -eq 'SRV-APP01'" -ErrorAction SilentlyContinue) {
         Set-ADAccountControl -Identity "SRV-APP01$" -TrustedForDelegation $true
     }
 }
 
-# Path C: Excessive delegated GenericAll ACE from 'Helpdesk' -> 'adm_srvops' (chaining to Domain Admins lab target)
-Invoke-LabAction "Path C: Grant GenericAll ACL to 'Helpdesk' over 'adm_srvops' object" {
+Invoke-LabAction "Path C: Ensure idempotent GenericAll ACL from 'Helpdesk' over 'adm_srvops'" {
     $targetUser = Get-ADUser -Identity "adm_srvops"
     $helpdeskGroup = Get-ADGroup -Identity "Helpdesk"
     $acl = Get-Acl -Path "AD:$($targetUser.DistinguishedName)"
     $sid = New-Object System.Security.Principal.SecurityIdentifier $helpdeskGroup.SID
-    $ace = New-Object System.DirectoryServices.ActiveDirectoryAccessRule(
-        $sid,
-        [System.DirectoryServices.ActiveDirectoryRights]::GenericAll,
-        [System.Security.AccessControl.AccessControlType]::Allow
-    )
-    $acl.AddAccessRule($ace)
-    Set-Acl -Path "AD:$($targetUser.DistinguishedName)" -AclObject $acl
+    $existing = $acl.Access | Where-Object {
+        $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -eq $sid.Value -and
+        $_.ActiveDirectoryRights -band [System.DirectoryServices.ActiveDirectoryRights]::GenericAll
+    }
+    if (-not $existing) {
+        $ace = New-Object System.DirectoryServices.ActiveDirectoryAccessRule(
+            $sid,
+            [System.DirectoryServices.ActiveDirectoryRights]::GenericAll,
+            [System.Security.AccessControl.AccessControlType]::Allow
+        )
+        $acl.AddAccessRule($ace)
+        Set-Acl -Path "AD:$($targetUser.DistinguishedName)" -AclObject $acl
+    }
 }
 
 Write-Host "`nCompleted nexora.local provisioning routine (DryRun=$DryRun)." -ForegroundColor Yellow

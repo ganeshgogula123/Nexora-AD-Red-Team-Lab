@@ -1,0 +1,65 @@
+# --- Virtual Machines, Disks, Snapshots & ISOs ---
+*.vdi
+*.vmdk
+*.vhd
+*.vhdx
+*.ova
+*.ovf
+*.iso
+*.sav
+*.vbox
+*.vbox-prev
+*.mem
+*.dmp
+*.raw
+VirtualBox VMs/
+
+# --- Sensitive Security / AD Evidence Captures ---
+*.kirbi
+*.ccache
+*.hashes
+*.hash
+*.ntds
+*.dit
+SYSTEM
+SAM
+SECURITY
+*_bloodhound.zip
+sharphound_*.zip
+*.pcap
+*.pcapng
+
+# --- Credentials, Keys & Secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.cer
+*.crt
+id_rsa*
+id_ed25519*
+*.kdbx
+
+# --- Python / Tests / Caches ---
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.venv/
+venv/
+*.egg-info/
+
+# --- Temporary / OS / IDE Artifacts ---
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+*.bak
+.vscode/
+.idea/
+backups/
+deliverables/

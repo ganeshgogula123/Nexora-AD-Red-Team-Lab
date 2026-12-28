@@ -1,0 +1,60 @@
+services:
+  dashboard:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: nexora-dashboard
+    ports:
+      # Localhost-only binding; never expose directly to public internet
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+      - /var/cache/nginx:rw,noexec,nosuid,size=16m
+      - /var/run:rw,noexec,nosuid,size=4m
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 128M
+    restart: unless-stopped
+    networks:
+      - nexora-ui
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  # On-demand Python verification & test runner (no persistent Flask backend required)
+  verifier:
+    profiles: ["verify"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: nexora-verifier
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    networks:
+      - nexora-ui
+    volumes:
+      - ./data:/app/data:ro
+      - ./evidence:/app/evidence:rw
+      - ./reports:/app/reports:rw
+    command: ["python", "-m", "pytest", "-v", "tests"]
+
+networks:
+  # Isolated application network — completely separate from VirtualBox 'nexora-isolated' AD switch
+  nexora-ui:
+    driver: bridge
+    internal: false

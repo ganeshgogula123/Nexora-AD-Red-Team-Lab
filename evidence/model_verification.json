@@ -1,7 +1,9 @@
 {
   "domain": "nexora.local",
-  "verification_type": "design_time_graph_reachability",
-  "live_vm_execution_status": "PENDING_MANUAL_VM_RUN (VBoxManage and Windows Eval ISOs not installed on host)",
+  "verification_type": "static_schema_and_graph_reachability",
+  "node_count": 12,
+  "edge_count": 17,
+  "live_vm_execution_status": "PENDING_MANUAL_VM_RUN (VirtualBox + Windows Eval ISOs required)",
   "all_paths_independent_and_reachable": true,
   "paths": {
     "A": {

@@ -2,15 +2,16 @@
 .SYNOPSIS
     Creates isolated VirtualBox VMs for the nexora.local AD Red Team Lab.
 .DESCRIPTION
-    Supports both Standard Build (5 VMs, >=16 GB RAM) and Lite Build (2 VMs + host attacker, 8 GB RAM).
+    Hardened v2.0: uses direct safe argument splatting with VBoxManage.
+    Supports Lite8GB (2 VMs), Lite16GB (4 VMs tuned for 16 GB RAM laptops), and Standard (5 VMs).
     Enforces STRICT internal-only network isolation (no NAT, no Bridged, no internet route).
 #>
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [ValidateSet("Lite", "Standard")]
-    [string]$Profile = "Lite",
+    [ValidateSet("Lite8GB", "Lite16GB", "Standard")]
+    [string]$Profile = "Lite16GB",
     [string]$NetworkName = "nexora-isolated",
-    [string]$VmBaseDir = "$env:USERPROFILE\VirtualBox VMs\NexoraLab",
+    [string]$VmBaseDir = (Join-Path ([Environment]::GetFolderPath("UserProfile")) "VirtualBox VMs\NexoraLab"),
     [switch]$DryRun
 )
 
@@ -23,37 +24,54 @@ if (-not $vbox -and -not $DryRun) {
     exit 1
 }
 
-$VMs = if ($Profile -eq "Standard") {
-    @(
-        @{ Name="Nexora-DC01";      OSType="Windows2022_64"; RamMB=2048; CPUs=2; DiskMB=40960 },
-        @{ Name="Nexora-SRV-APP01"; OSType="Windows2022_64"; RamMB=2048; CPUs=2; DiskMB=35840 },
-        @{ Name="Nexora-WS-HR01";   OSType="Windows10_64";   RamMB=2048; CPUs=2; DiskMB=30720 },
-        @{ Name="Nexora-WS-DEV01";  OSType="Windows10_64";   RamMB=2048; CPUs=2; DiskMB=30720 },
-        @{ Name="Nexora-Kali";      OSType="Debian_64";      RamMB=2048; CPUs=2; DiskMB=30720 }
-    )
-} else {
-    @(
-        @{ Name="Nexora-DC01-Core"; OSType="Windows2022_64"; RamMB=2048; CPUs=2; DiskMB=40960 },
-        @{ Name="Nexora-WS01";      OSType="Windows10_64";   RamMB=2560; CPUs=2; DiskMB=35840 }
-    )
-}
-
-foreach ($vm in $VMs) {
-    $cmds = @(
-        "VBoxManage createvm --name $($vm.Name) --ostype $($vm.OSType) --basefolder `"$VmBaseDir`" --register",
-        "VBoxManage modifyvm $($vm.Name) --memory $($vm.RamMB) --cpus $($vm.CPUs) --vram 32 --nic1 intnet --intnet1 $NetworkName --nic2 none --usb off --clipboard-mode disabled --drag-and-drop disabled",
-        "VBoxManage createmedium disk --filename `"$VmBaseDir\$($vm.Name)\$($vm.Name).vdi`" --size $($vm.DiskMB) --format VDI",
-        "VBoxManage storagectl $($vm.Name) --name SATA --add sata --controller IntelAhci",
-        "VBoxManage storageattach $($vm.Name) --storagectl SATA --port 0 --device 0 --type hdd --medium `"$VmBaseDir\$($vm.Name)\$($vm.Name).vdi`""
-    )
-    Write-Host "`n=== $($vm.Name) ($Profile Build — isolated intnet '$NetworkName') ===" -ForegroundColor Cyan
-    foreach ($c in $cmds) {
-        if ($DryRun) {
-            Write-Host "  [DRY-RUN] $c"
-        } else {
-            Write-Host "  [RUN] $c" -ForegroundColor Green
-            Invoke-Expression $c
+function Invoke-VBox {
+    param([string[]]$Arguments)
+    $preview = "VBoxManage " + ($Arguments -join " ")
+    if ($DryRun) {
+        Write-Host "  [DRY-RUN] $preview" -ForegroundColor Cyan
+    } elseif ($PSCmdlet.ShouldProcess($preview, "Execute VBoxManage")) {
+        Write-Host "  [RUN]     $preview" -ForegroundColor Green
+        & $vbox.Source @Arguments
+        if ($LASTEXITCODE -ne 0) {
+            throw "VBoxManage exited with code $LASTEXITCODE for: $preview"
         }
     }
 }
-Write-Host "`nNote: Attach your legally downloaded Microsoft Evaluation ISO & Kali ISO to SATA port 1 manually before booting." -ForegroundColor Yellow
+
+$VMs = switch ($Profile) {
+    "Standard" {
+        @(
+            @{ Name="Nexora-DC01";      OSType="Windows2022_64"; RamMB=2048; CPUs=2; DiskMB=40960 },
+            @{ Name="Nexora-SRV-APP01"; OSType="Windows2022_64"; RamMB=2048; CPUs=2; DiskMB=35840 },
+            @{ Name="Nexora-WS-HR01";   OSType="Windows10_64";   RamMB=2048; CPUs=2; DiskMB=30720 },
+            @{ Name="Nexora-WS-DEV01";  OSType="Windows10_64";   RamMB=2048; CPUs=2; DiskMB=30720 },
+            @{ Name="Nexora-Kali";      OSType="Debian_64";      RamMB=2048; CPUs=2; DiskMB=30720 }
+        )
+    }
+    "Lite16GB" {
+        @(
+            @{ Name="Nexora-DC01";      OSType="Windows2022_64"; RamMB=2048; CPUs=2; DiskMB=40960 },
+            @{ Name="Nexora-SRV-APP01"; OSType="Windows2022_64"; RamMB=2048; CPUs=2; DiskMB=35840 },
+            @{ Name="Nexora-WS01";      OSType="Windows10_64";   RamMB=2560; CPUs=2; DiskMB=35840 },
+            @{ Name="Nexora-Kali";      OSType="Debian_64";      RamMB=2048; CPUs=2; DiskMB=30720 }
+        )
+    }
+    default {
+        @(
+            @{ Name="Nexora-DC01-Core"; OSType="Windows2022_64"; RamMB=2048; CPUs=2; DiskMB=40960 },
+            @{ Name="Nexora-WS01";      OSType="Windows10_64";   RamMB=2560; CPUs=2; DiskMB=35840 }
+        )
+    }
+}
+
+foreach ($vm in $VMs) {
+    $vdiPath = Join-Path (Join-Path $VmBaseDir $vm.Name) "$($vm.Name).vdi"
+    Write-Host "`n=== $($vm.Name) ($Profile Build — isolated intnet '$NetworkName') ===" -ForegroundColor Yellow
+    Invoke-VBox @("createvm", "--name", $vm.Name, "--ostype", $vm.OSType, "--basefolder", $VmBaseDir, "--register")
+    Invoke-VBox @("modifyvm", $vm.Name, "--memory", "$($vm.RamMB)", "--cpus", "$($vm.CPUs)", "--vram", "32", "--nic1", "intnet", "--intnet1", $NetworkName, "--nic2", "none", "--usb", "off", "--clipboard-mode", "disabled", "--drag-and-drop", "disabled")
+    Invoke-VBox @("createmedium", "disk", "--filename", $vdiPath, "--size", "$($vm.DiskMB)", "--format", "VDI")
+    Invoke-VBox @("storagectl", $vm.Name, "--name", "SATA", "--add", "sata", "--controller", "IntelAhci")
+    Invoke-VBox @("storageattach", $vm.Name, "--storagectl", "SATA", "--port", "0", "--device", "0", "--type", "hdd", "--medium", $vdiPath)
+}
+
+Write-Host "`nNote: Attach your legally downloaded Microsoft Evaluation ISO & Kali ISO manually to SATA port 1 before booting." -ForegroundColor Yellow

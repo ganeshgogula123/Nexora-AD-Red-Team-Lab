@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      const saved = localStorage.getItem("color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
+  <title>Nexora Systems — AD Red Team Simulation Lab Dashboard</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">NX</div>
+        <div>
+          <div class="brand-title">Nexora Lab</div>
+          <div class="brand-sub">AD Red Team Platform</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="navList"></nav>
+
+      <div class="sidebar-footer">
+        <div class="isolation-badge" role="status">
+          <span class="dot" aria-hidden="true"></span>
+          <span>Isolated Lab Model</span>
+        </div>
+        <div class="footer-meta">PROJ-NEXO-260918 · v2.0.0</div>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-only" id="menuBtn" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
+            ☰
+          </button>
+          <div>
+            <h1 id="pageTitle" class="page-title">Executive Overview</h1>
+            <p id="pageSubtitle" class="page-subtitle">nexora.local — Active Directory Red Team Simulation Lab</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <input type="search" id="globalSearch" class="search-input" placeholder="Search findings, MITRE, users…" aria-label="Search dashboard" />
+          <button class="theme-btn" id="themeToggle" type="button" aria-label="Toggle color theme" title="Switch light/dark theme">
+            <span class="theme-label-dark">☀ Light</span>
+            <span class="theme-label-light">☾ Dark</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="main-content" class="content" tabindex="-1">
+        <div id="stateBanner" class="state-banner" role="status" aria-live="polite">
+          Loading Nexora dataset…
+        </div>
+        <div id="viewRoot" hidden></div>
+      </main>
+    </div>
+  </div>
+
+  <div id="nodeDrawer" class="drawer" hidden role="dialog" aria-modal="false" aria-labelledby="drawerTitle">
+    <div class="drawer-head">
+      <h2 id="drawerTitle">Node Details</h2>
+      <button type="button" class="icon-btn" id="drawerClose" aria-label="Close details panel">✕</button>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+  </div>
+
+  <div class="backdrop" id="backdrop" hidden></div>
+
+  <script src="js/app.js" defer></script>
+</body>
+</html>
