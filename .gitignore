@@ -21,9 +21,9 @@ VirtualBox VMs/
 *.hash
 *.ntds
 *.dit
-SYSTEM
-SAM
-SECURITY
+SYSTEM.hive
+SAM.hive
+SECURITY.hive
 *_bloodhound.zip
 sharphound_*.zip
 *.pcap
