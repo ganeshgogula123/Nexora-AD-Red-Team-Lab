@@ -1,0 +1,52 @@
+{
+  "domain": "nexora.local",
+  "verification_type": "design_time_graph_reachability",
+  "live_vm_execution_status": "PENDING_MANUAL_VM_RUN (VBoxManage and Windows Eval ISOs not installed on host)",
+  "all_paths_independent_and_reachable": true,
+  "paths": {
+    "A": {
+      "name": "Credential Exposure & Privilege Chaining",
+      "difficulty": "Intermediate",
+      "reachable": true,
+      "hops": 6,
+      "chain": [
+        "u_hr_ananya",
+        "g_domain_users",
+        "share_deploy",
+        "u_svc_deploy",
+        "g_server_ops",
+        "c_srv_app01",
+        "g_domain_admins"
+      ]
+    },
+    "B": {
+      "name": "Kerberoasting & Lateral Movement",
+      "difficulty": "Advanced",
+      "reachable": true,
+      "hops": 5,
+      "chain": [
+        "u_hr_ananya",
+        "u_svc_sql",
+        "g_server_ops",
+        "c_srv_app01",
+        "u_adm_breakglass",
+        "g_domain_admins"
+      ]
+    },
+    "C": {
+      "name": "AD ACL Abuse (GenericAll) & Escalation",
+      "difficulty": "Expert",
+      "reachable": true,
+      "hops": 6,
+      "chain": [
+        "u_it_priya",
+        "g_helpdesk",
+        "u_adm_srvops",
+        "g_server_ops",
+        "c_srv_app01",
+        "u_adm_breakglass",
+        "g_domain_admins"
+      ]
+    }
+  }
+}
